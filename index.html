@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Procedural Art Generator</title>
+    <style>
+        /* CSS for the page layout and styling */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f4f4f9;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #controls {
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 100%;
+            max-width: 800px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        label {
+            margin-bottom: 5px;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+
+        input[type="range"], input[type="color"] {
+            width: 100%;
+            height: 30px;
+        }
+
+        input[type="number"] {
+            padding: 5px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        #canvas-container {
+            border: 2px solid #ccc;
+            border-radius: 8px;
+            background: #fff;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        #artCanvas {
+            display: block;
+        }
+
+        #downloadBtn {
+            margin-top: 15px;
+            padding: 10px 20px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: background-color 0.3s;
+        }
+
+        #downloadBtn:hover {
+            background-color: #0056b3;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>✨ Procedural Curve Generator</h1>
+    <p>Adjust the parameters to create abstract, generative art.</p>
+
+    <div id="controls">
+        <div class="control-group">
+            <label for="iterations">Curve Complexity (Iterations): <span id="iterationsValue">4</span></label>
+            <input type="range" id="iterations" min="1" max="8" value="4">
+        </div>
+
+        <div class="control-group">
+            <label for="initialLength">Initial Line Length: <span id="initialLengthValue">5</span></label>
+            <input type="range" id="initialLength" min="1" max="15" step="0.5" value="5">
+        </div>
+
+        <div class="control-group">
+            <label for="lineColor">Line Color:</label>
+            <input type="color" id="lineColor" value="#5a189a">
+        </div>
+
+        <div class="control-group">
+            <label for="angle">Turning Angle ($\theta$): <span id="angleValue">90°</span></label>
+            <input type="range" id="angle" min="30" max="120" value="90">
+        </div>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="artCanvas" width="800" height="600"></canvas>
+    </div>
+
+    <button id="downloadBtn">⬇️ Download Art (PNG)</button>
+
+    <script>
+        // JavaScript for the L-System and Canvas Drawing
+
+        const canvas = document.getElementById('artCanvas');
+        const ctx = canvas.getContext('2d');
+        const controls = {
+            iterations: document.getElementById('iterations'),
+            initialLength: document.getElementById('initialLength'),
+            lineColor: document.getElementById('lineColor'),
+            angle: document.getElementById('angle')
+        };
+        const valueDisplays = {
+            iterations: document.getElementById('iterationsValue'),
+            initialLength: document.getElementById('initialLengthValue'),
+            angle: document.getElementById('angleValue')
+        };
+        const downloadBtn = document.getElementById('downloadBtn');
+
+        // --- L-System (Fractal Curve) Logic ---
+        const LSystem = {
+            // A simple Dragon Curve system
+            axiom: "FX",
+            rules: {
+                "X": "X+YF+",
+                "Y": "-FX-Y"
+            },
+            // Angle in degrees for turning (Turtlegraphics)
+            angle: 90
+        };
+
+        /**
+         * Generates the L-System string after a given number of iterations.
+         * @param {number} n - Number of iterations.
+         * @param {object} system - The L-System object.
+         * @returns {string} The final L-System string.
+         */
+        function generateLSystem(n, system) {
+            let current = system.axiom;
+            for (let i = 0; i < n; i++) {
+                let next = "";
+                for (const char of current) {
+                    next += system.rules[char] || char;
+                }
+                current = next;
+            }
+            return current;
+        }
+
+        /**
+         * Draws the generated string onto the canvas (Turtlegraphics).
+         * @param {string} instructions - The L-System string.
+         * @param {number} length - Initial segment length.
+         * @param {number} angleDeg - The turning angle in degrees.
+         */
+        function drawLSystem(instructions, length, angleDeg) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear canvas
+
+            // Set up drawing styles
+            ctx.strokeStyle = controls.lineColor.value;
+            ctx.lineWidth = 1;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            
+            // Initial state: start in the center-left, facing right
+            let x = canvas.width * 0.2;
+            let y = canvas.height * 0.5;
+            let angleRad = 0; // 0 radians is right
+            const angleInc = angleDeg * (Math.PI / 180); // Convert to radians
+
+            // Start path
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+
+            // Calculate the length reduction factor
+            // The length needs to decrease significantly as iterations increase to fit the canvas.
+            const iter = parseInt(controls.iterations.value);
+            const segmentLength = length * Math.pow(0.5, iter - 1); 
+
+            // Process instructions
+            for (const char of instructions) {
+                switch (char) {
+                    case 'F': // Draw forward
+                    case 'G': // Draw forward
+                        x += segmentLength * Math.cos(angleRad);
+                        y += segmentLength * Math.sin(angleRad);
+                        ctx.lineTo(x, y);
+                        break;
+                    case '+': // Turn right
+                        angleRad += angleInc;
+                        break;
+                    case '-': // Turn left
+                        angleRad -= angleInc;
+                        break;
+                    // 'X' and 'Y' are ignored (non-drawing symbols)
+                }
+            }
+            
+            ctx.stroke(); // Render the lines
+        }
+
+        /**
+         * Main function to update the art based on control values.
+         */
+        function updateArt() {
+            const iterations = parseInt(controls.iterations.value);
+            const initialLength = parseFloat(controls.initialLength.value) * 10; // Scale up for better size
+            const angle = parseInt(controls.angle.value);
+
+            // Update display values
+            valueDisplays.iterations.textContent = iterations;
+            valueDisplays.initialLength.textContent = initialLength / 10;
+            valueDisplays.angle.textContent = angle + '°';
+
+            // Generate and draw
+            const instructions = generateLSystem(iterations, LSystem);
+            drawLSystem(instructions, initialLength, angle);
+        }
+
+        // --- Event Listeners and Initialization ---
+
+        // Listen for changes on all controls
+        Object.values(controls).forEach(control => {
+            control.addEventListener('input', updateArt);
+        });
+
+        // Download button functionality
+        downloadBtn.addEventListener('click', () => {
+            // Create a temporary link element
+            const link = document.createElement('a');
+            // Convert canvas content to a data URL (PNG format)
+            link.download = `procedural_art_i${controls.iterations.value}_l${controls.initialLength.value}.png`;
+            link.href = canvas.toDataURL('image/png');
+            // Simulate a click on the link to trigger download
+            link.click();
+        });
+
+        // Draw the initial art when the page loads
+        window.addEventListener('load', updateArt);
+
+    </script>
+</body>
+</html>
